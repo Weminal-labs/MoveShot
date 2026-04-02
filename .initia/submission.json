@@ -1,0 +1,12 @@
+{
+  "project_name": "MoveShot",
+  "repo_url": "https://github.com/Weminal-labs/MoveShot",
+  "commit_sha": "TODO_FILL_BEFORE_SUBMISSION",
+  "rollup_chain_id": "TODO_FILL_AFTER_WEAVE_INIT",
+  "deployed_address": "TODO_FILL_AFTER_DEPLOY",
+  "vm": "move",
+  "native_feature": "auto-signing",
+  "core_logic_path": "contracts/arena/sources/match_registry.move",
+  "native_feature_frontend_path": "apps/client/src/hooks/useAutoSign.ts",
+  "demo_video_url": "TODO_FILL_BEFORE_SUBMISSION"
+}

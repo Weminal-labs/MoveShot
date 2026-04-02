@@ -1,0 +1,151 @@
+# Task List
+
+> The single source of truth for what needs to be done.
+> Updated by Claude after every meaningful piece of work.
+> Each task links to the feature file it belongs to.
+>
+> **Status keys:**
+> `[ ]` todo · `[~]` in progress · `[x]` done · `[-]` blocked · `[>]` deferred
+
+---
+
+## How Tasks Are Numbered
+
+Tasks are numbered globally across the whole project: T1, T2, T3...
+They never get renumbered — a completed task keeps its number forever.
+This means you can reference "T12" in a commit message or conversation and
+it always points to the same thing.
+
+---
+
+## Active Sprint — Phase 1: Foundation (April 2-5)
+
+| # | Status | Task | Feature | Notes |
+|---|--------|------|---------|-------|
+| T1 | `[ ]` | Initialize pnpm monorepo with workspaces: apps/client, packages/sim, services/server, contracts/arena | Setup | `pnpm init`, create workspace config, tsconfig base |
+| T2 | `[ ]` | Scaffold apps/client: Vite + React + TypeScript, install Phaser 3 | [game-client-ui](../features/game-client-ui.md) | `npm create vite@latest` with react-ts template |
+| T3 | `[ ]` | Scaffold services/server: Colyseus.js + TypeScript | [multiplayer-networking](../features/multiplayer-networking.md) | Install colyseus, @colyseus/ws-transport |
+| T4 | `[ ]` | Create packages/sim with TypeScript: types.ts, constants.ts | [core-gameplay](../features/core-gameplay.md) | Shared between client and server |
+| T5 | `[ ]` | Implement physics engine in packages/sim: gravity, movement, AABB collision, platform detection | [core-gameplay](../features/core-gameplay.md) | physics.ts — see feature spec for exact values |
+| T6 | `[ ]` | Implement weapon system in packages/sim: 5 weapon types with damage, cooldown, projectile behavior | [core-gameplay](../features/core-gameplay.md) | weapons.ts + projectiles.ts |
+| T7 | `[ ]` | Implement game step loop in packages/sim: 16 sub-steps per tick, deterministic | [core-gameplay](../features/core-gameplay.md) | step.ts — see Chickenz reference |
+| T8 | `[ ]` | Create arena map definition: platforms, spawn points, boundaries, weapon pickup locations | [core-gameplay](../features/core-gameplay.md) | map.ts |
+| T9 | `[ ]` | Create placeholder pixel art: character spritesheet (idle/run/jump/shoot/death, 24x32px), weapon sprites, platform tileset, projectile sprites | [game-client-ui](../features/game-client-ui.md) | Can use placeholder colors/shapes, polish later |
+
+---
+
+## Backlog — Phase 2: Multiplayer (April 5-8)
+
+| # | Status | Task | Feature | Notes |
+|---|--------|------|---------|-------|
+| T10 | `[ ]` | Implement Phaser 3 BootScene: load all sprites, tilemaps, create animations | [game-client-ui](../features/game-client-ui.md) | Spritesheet definitions in feature spec |
+| T11 | `[ ]` | Implement Phaser 3 GameScene: render players, platforms, projectiles, weapon pickups | [game-client-ui](../features/game-client-ui.md) | Import sim types, render from GameState |
+| T12 | `[ ]` | Implement GameScene HUD: HP bars above players, round timer (30s countdown), score display, weapon indicator | [game-client-ui](../features/game-client-ui.md) | Phaser text + graphics objects |
+| T13 | `[ ]` | Implement input handling in GameScene: keyboard (WASD/arrows + mouse aim), encode to bitmask | [core-gameplay](../features/core-gameplay.md) | InputState type from sim |
+| T14 | `[ ]` | Implement Colyseus MatchRoom: room state schema mirroring sim GameState, message handlers | [multiplayer-networking](../features/multiplayer-networking.md) | MatchRoom.ts — see protocol spec |
+| T15 | `[ ]` | Implement server game loop in MatchRoom: run sim at 60Hz, broadcast state to clients | [multiplayer-networking](../features/multiplayer-networking.md) | Server is authoritative source of truth |
+| T16 | `[ ]` | Implement client Colyseus connection: join room, send inputs on change, receive state updates | [multiplayer-networking](../features/multiplayer-networking.md) | NetworkManager.ts |
+| T17 | `[ ]` | Implement client-side prediction: run sim locally ahead of server, reconcile on server state | [multiplayer-networking](../features/multiplayer-networking.md) | PredictionManager.ts — see smoothing spec |
+| T18 | `[ ]` | Implement quickplay matchmaking: queue system, pair first-available, create MatchRoom | [multiplayer-networking](../features/multiplayer-networking.md) | matchmaking.ts |
+| T19 | `[ ]` | Implement round system: best-of-3 logic, 30s timer, round transitions, countdown, intermission | [core-gameplay](../features/core-gameplay.md) | Both in sim (step.ts) and MatchRoom |
+| T20 | `[ ]` | Implement arena shrink: walls close at 20s (tick 1200), force engagement in sudden death | [core-gameplay](../features/core-gameplay.md) | Arena wall closure in step.ts |
+| T21 | `[ ]` | Implement stomp/aerial slash mechanic: land on enemy head → grapple → victim mashes L/R to escape | [core-gameplay](../features/core-gameplay.md) | See feature spec for damage/escape values |
+| T22 | `[ ]` | Implement match end flow: winner determination, final score, transition to results | [core-gameplay](../features/core-gameplay.md) | Match ends when one player wins 2 rounds |
+| T23 | `[ ]` | Implement BotAI for solo testing: basic movement, shooting, reaction delay | [multiplayer-networking](../features/multiplayer-networking.md) | BotAI.ts — 10 tick reaction delay |
+| T24 | `[ ]` | Implement lobby UI: player cards, ready state, matchmaking spinner | [game-client-ui](../features/game-client-ui.md) | React page with Colyseus lobby room |
+
+---
+
+## Backlog — Phase 3: Blockchain Integration (April 8-12)
+
+| # | Status | Task | Feature | Notes |
+|---|--------|------|---------|-------|
+| T25 | `[ ]` | Deploy Minitia MoveVM rollup: run `weave init`, configure chain_id, start rollup + executor + relayer | [wallet-integration](../features/wallet-integration.md) | Follow HACKATHON_REQUIREMENTS.md Section 7. Save chain_id! |
+| T26 | `[ ]` | Import gas station keys into initiad and minitiad | [wallet-integration](../features/wallet-integration.md) | `minitiad keys add gas-station --recover` |
+| T27 | `[ ]` | Write Move module: `game_config` — admin, server public key, season counter | [on-chain-match-recording](../features/on-chain-match-recording.md) | Singleton resource, init on deploy |
+| T28 | `[ ]` | Write Move module: `match_registry` — MatchResult struct, record_match(), get_match(), get_player_stats() | [on-chain-match-recording](../features/on-chain-match-recording.md) | Server sig verification with ed25519 |
+| T29 | `[ ]` | Write Move module: `player_profile` — PlayerProfile struct, create_profile(), update_stats() | [on-chain-match-recording](../features/on-chain-match-recording.md) | Auto-create on first match |
+| T30 | `[ ]` | Write Move module: `weapon_nft` — WeaponNFT resource, mint_weapon(), transfer(), equip(), get_inventory() | [on-chain-weapons](../features/on-chain-weapons.md) | 5 weapon types, rarity tiers, mutable stats |
+| T31 | `[ ]` | Write Move module: `cosmetic_nft` — CosmeticNFT resource, mint_cosmetic(), equip(), get_equipped() | [on-chain-cosmetics](../features/on-chain-cosmetics.md) | CharacterSkin, Emote, Title, Badge types |
+| T32 | `[ ]` | Write Move tests: unit tests for all modules (match recording, weapon mint/transfer, cosmetic equip) | Contracts | `minitiad move test` |
+| T33 | `[ ]` | Deploy all Move modules to Minitia testnet: build + deploy with gas-station key | Contracts | `minitiad move deploy --build` per module |
+| T34 | `[ ]` | Set up InterwovenKitProvider in React: custom chain config (chain_id, rpc, rest, indexer, fees) | [wallet-integration](../features/wallet-integration.md) | main.tsx — see feature spec for exact config shape |
+| T35 | `[ ]` | Install InterwovenKit deps: @initia/interwovenkit-react, @initia/initia.js, @initia/initia.proto, wagmi, @tanstack/react-query, vite-plugin-node-polyfills | [wallet-integration](../features/wallet-integration.md) | Update vite.config.ts with nodePolyfills |
+| T36 | `[ ]` | Build wallet connection UI: ConnectButton component, WalletInfo display, hook into InterwovenKit | [wallet-integration](../features/wallet-integration.md) | useInterwovenKit() hook |
+| T37 | `[ ]` | Implement auto-signing: AutoSignToggle component, enable/disable flow, Ghost Wallet setup | [wallet-integration](../features/wallet-integration.md) | autoSign.enable(chainId, { permissions }) |
+| T38 | `[ ]` | Implement React↔Phaser event bridge: EventBridge singleton for wallet state → Phaser scenes | [wallet-integration](../features/wallet-integration.md) | EventBridge.ts with typed events |
+| T39 | `[ ]` | Implement server attestation: server generates ed25519 keypair, signs match results, on-chain key registration | [on-chain-match-recording](../features/on-chain-match-recording.md) | Server signer setup |
+| T40 | `[ ]` | Implement on-chain match recording flow: match ends → server signs → auto-signed MsgExecute → record_match() | [on-chain-match-recording](../features/on-chain-match-recording.md) | requestTxSync with MsgExecute |
+| T41 | `[ ]` | Implement new player onboarding: auto-create PlayerProfile, mint default weapons + cosmetics on first wallet connect | [on-chain-cosmetics](../features/on-chain-cosmetics.md) | Batch mint via single tx |
+| T42 | `[ ]` | Build Profile page: display on-chain stats (W/L/matches/ELO), weapon inventory grid, equipped cosmetics | [game-client-ui](../features/game-client-ui.md) | Query chain via REST API |
+| T43 | `[ ]` | Build weapon equip flow: lobby UI → select weapon skin → equip_weapon tx (auto-signed) → skin renders in next match | [on-chain-weapons](../features/on-chain-weapons.md) | Visual-only, no gameplay effect |
+| T44 | `[ ]` | Build cosmetic equip flow: profile UI → select character skin → equip_cosmetic tx → sprite changes in lobby | [on-chain-cosmetics](../features/on-chain-cosmetics.md) | CharacterSkin overlay system |
+
+---
+
+## Backlog — Phase 4: Polish & Submission (April 12-15)
+
+| # | Status | Task | Feature | Notes |
+|---|--------|------|---------|-------|
+| T45 | `[ ]` | Build Match Details page: settlement timeline (like Chickenz), player cards, VIEW TX links to InitiaScan | [game-client-ui](../features/game-client-ui.md) | Dark navy + yellow/cyan design |
+| T46 | `[ ]` | Build Results screen: winner animation, stats summary, "Match Recorded On-Chain" badge with tx link | [game-client-ui](../features/game-client-ui.md) | Transition from GameScene |
+| T47 | `[ ]` | Build basic leaderboard: top 20 players by wins, queried from on-chain PlayerProfile data | [game-client-ui](../features/game-client-ui.md) | Indexer query or REST pagination |
+| T48 | `[ ]` | Build landing page: MoveShot branding, "Play Now" CTA, feature highlights, connect wallet | [game-client-ui](../features/game-client-ui.md) | First impression for judges |
+| T49 | `[ ]` | Implement design system: dark navy palette (#0A0A1A bg, #FFD700 yellow, #4ECDC4 cyan), pixel font (Press Start 2P), monospace (JetBrains Mono) | [game-client-ui](../features/game-client-ui.md) | CSS variables / Tailwind config |
+| T50 | `[ ]` | Implement error handling: wallet not connected fallbacks, match recording failure retry, server disconnect reconnection prompt | [wallet-integration](../features/wallet-integration.md) | Toast notifications |
+| T51 | `[ ]` | Kill feed UI: bottom-left overlay showing "[Player] eliminated [Player] with [Weapon]" | [game-client-ui](../features/game-client-ui.md) | Phaser overlay text |
+| T52 | `[ ]` | Round transition banners: "ROUND 1", "FIGHT!", "ROUND OVER", "MATCH OVER — [PLAYER] WINS" | [game-client-ui](../features/game-client-ui.md) | Centered Phaser text with animations |
+| T53 | `[ ]` | Create .initia/submission.json with all 10 mandatory fields | Submission | Must match deployed state exactly |
+| T54 | `[ ]` | Write README.md with all required sections: Project Name, Overview, Implementation Detail, How to Run | Submission | See HACKATHON_REQUIREMENTS.md Section 2 |
+| T55 | `[ ]` | Record demo video (1-3 min): full flow from connect wallet → play match → view on-chain results | Submission | Loom or YouTube, public URL |
+| T56 | `[ ]` | End-to-end testing: full hackathon flow — deploy → connect → auto-sign → play → record → verify on InitiaScan | QA | Final validation before submission |
+| T57 | `[ ]` | Verify submission: commit SHA in submission.json matches, file paths exist, repo is public | Submission | Last step before DoraHacks submit |
+
+---
+
+## Blocked
+
+| # | Task | Feature | Blocked by |
+|---|------|---------|------------|
+| T25 | Deploy Minitia rollup | wallet-integration | Need Docker Desktop running + Go 1.22+ installed |
+| T33 | Deploy Move modules | contracts | T25 (rollup must be running first) |
+
+---
+
+## Deferred (Post-Hackathon)
+
+| # | Status | Task | Feature | Notes |
+|---|--------|------|---------|-------|
+| T100 | `[>]` | Tournament staking: entry fee escrow, bracket progression, auto prize distribution | tournament-staking | Complex; deferred to v1.1 |
+| T101 | `[>]` | VIP integration: define KPIs, register with Initia VIP, distribute esINIT | vip-rewards | Requires Initia team coordination |
+| T102 | `[>]` | Free-for-all mode: 4-player rooms, last standing wins | game-modes | Requires MatchRoom refactor |
+| T103 | `[>]` | 2v2 team deathmatch | game-modes | Requires team matchmaking |
+| T104 | `[>]` | ELO-based matchmaking | multiplayer | Replace first-available with skill brackets |
+| T105 | `[>]` | Marketplace: P2P trading of weapon skins and cosmetics | marketplace | Move module + frontend |
+| T106 | `[>]` | Replay system: store full input transcripts, deterministic re-simulation | replay | IPFS storage + replay viewer |
+| T107 | `[>]` | VRF weapon spawn seeds: provable fairness for weapon pickup locations | fairness | On-chain VRF integration |
+| T108 | `[>]` | Sound effects and background music | audio | Phaser audio manager |
+| T109 | `[>]` | Mobile touch controls: virtual joystick, tap-to-shoot | mobile | Phaser touch input adapter |
+| T110 | `[>]` | Spectator mode: watch live matches | spectator | Read-only Colyseus room |
+| T111 | `[>]` | Season system: on-chain ranking snapshots at epoch boundaries | seasons | Move module + snapshot logic |
+| T112 | `[>]` | ZK proof verification: replace server attestation with trustless proofs | zk-proofs | RISC Zero or SP1 integration |
+
+---
+
+## Completed
+
+| # | Task | Feature | Completed |
+|---|------|---------|-----------|
+| — | — | — | — |
+
+---
+
+## Task States
+
+| Symbol | Meaning | When to use |
+|--------|---------|-------------|
+| `[ ]` | Todo | Not started |
+| `[~]` | In progress | Currently being worked on |
+| `[x]` | Done | Completed and verified |
+| `[-]` | Blocked | Waiting on something else |
+| `[>]` | Deferred | Decided to push to later phase |
