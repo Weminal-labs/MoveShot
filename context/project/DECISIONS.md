@@ -126,4 +126,31 @@
 
 ---
 
+## D12: Chickenz Comparison — Fixes Applied
+
+**Decision:** Fixed actual errors found during Chickenz code review; kept our own design choices where they were intentional.
+**Date:** 2026-04-02
+**Context:** Code-level review of github.com/AshFrancis/chickenz revealed some factual errors in our specs but also confirmed many of our deliberate design differences are fine.
+
+**Fixes applied (actual errors):**
+1. **Removed sub-steps** — Chickenz uses single step per tick. Our claim of "16 sub-steps borrowed from Chickenz" was false.
+2. **Stomp damage:** 8/tick (480 DPS) → **1 per 2 ticks, 50 HP cap, 90-tick escape cooldown** — old value was instant-kill, unplayable.
+3. **Added projectile lifetime** — per-weapon tick limits (was missing entirely).
+4. **Added weapon respawning** — 300 ticks (5s), type rotation (was missing).
+5. **Added `prevInput`** — edge-triggered jump detection (press-to-jump not hold-to-jump).
+6. **Added `deathLingerTimer`** — 30 ticks post-kill before matchOver.
+7. **Added seeded PRNG** — Mulberry32 for deterministic shotgun spread, stomp auto-run.
+8. **Added `lastRemoteInput`** in prediction — use opponent's last known input to reduce divergence.
+9. **Added tick-tagged inputs** — input messages include target tick for server queuing.
+
+**Kept our own values (deliberate design choices, not errors):**
+- Gravity 0.6, wall slide reduced gravity 0.2, wall jump 6.0/-10.5
+- Infinite default Pistol (accessibility), weapon stats, arena 800x600
+- Mouse aim (world coordinates), gradual kill wall damage with 100px min gap
+- `doubleJumpAvailable` boolean, 3-second countdown
+
+**Consequences:** Feature specs updated with fixes only. Our game feel is intentionally different from Chickenz where we made conscious design choices.
+
+---
+
 <!-- Future decisions logged below -->

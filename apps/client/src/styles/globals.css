@@ -1,0 +1,50 @@
+/* Design system tokens */
+:root {
+  --color-bg-primary: #0a0a1a;
+  --color-bg-secondary: #111128;
+  --color-bg-card: #1a1a35;
+  --color-accent-yellow: #ffd700;
+  --color-accent-cyan: #4ecdc4;
+  --color-accent-red: #ff4444;
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #aaaacc;
+  --color-border: #2a2a4a;
+  --font-pixel: 'Press Start 2P', monospace;
+  --font-mono: 'JetBrains Mono', monospace;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background-color: var(--color-bg-primary);
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1, h2, h3 {
+  font-family: var(--font-pixel);
+}
+
+a {
+  color: var(--color-accent-cyan);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+button {
+  cursor: pointer;
+  font-family: var(--font-pixel);
+}

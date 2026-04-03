@@ -1,0 +1,36 @@
+{
+  "name": "@arena/client",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@arena/sim": "workspace:*",
+    "@initia/initia.js": "^1.1.0",
+    "@initia/initia.proto": "^1.0.5",
+    "@initia/interwovenkit-react": "^2.5.1",
+    "@tanstack/react-query": "^5.96.1",
+    "buffer": "^6.0.3",
+    "colyseus.js": "^0.15.0",
+    "nanoid": "^5",
+    "phaser": "^3.87.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "react-router-dom": "^7.5.1",
+    "util": "^0.12.5",
+    "wagmi": "^2.17.2"
+  },
+  "devDependencies": {
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.3.2",
+    "vite-plugin-node-polyfills": "^0.26.0"
+  }
+}

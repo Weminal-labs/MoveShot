@@ -73,7 +73,7 @@ initia-arena/
 │           ├── index.ts              # Exports: createInitialState(), step()
 │           ├── types.ts              # GameState, PlayerState, all interfaces
 │           ├── constants.ts          # Physics, weapon stats, arena params
-│           ├── step.ts               # Main game loop (16 sub-steps)
+│           ├── step.ts               # Main game loop (single step per tick)
 │           ├── physics.ts            # Movement, gravity, collision
 │           ├── projectiles.ts        # Projectile movement, hit detection
 │           ├── weapons.ts            # Weapon pickups, damage, cooldowns

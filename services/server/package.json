@@ -1,0 +1,25 @@
+{
+  "name": "@arena/server",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@arena/sim": "workspace:*",
+    "@colyseus/ws-transport": "^0.15.0",
+    "@noble/ed25519": "^3.0.1",
+    "colyseus": "^0.15.0",
+    "express": "^4.21.2",
+    "uuid": "^13.0.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.14.1",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3"
+  }
+}

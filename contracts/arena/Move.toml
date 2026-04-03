@@ -1,0 +1,11 @@
+[package]
+name = "arena"
+version = "0.0.1"
+language-version = "2.1"
+
+[dependencies]
+InitiaStdlib = { git = "https://github.com/initia-labs/movevm.git", subdir = "precompile/modules/initia_stdlib", rev = "main" }
+
+[addresses]
+arena = "_"
+std = "0x1"

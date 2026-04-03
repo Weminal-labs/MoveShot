@@ -15,7 +15,7 @@
 
 ### Must-Have (Core Game)
 - [ ] 2D platformer movement: run, jump, double jump, wall slide, wall jump
-- [ ] Weapon system: 5 weapons spawn on map (Pistol, Shotgun, Sniper, Rocket, SMG)
+- [ ] Weapon system: 5 weapons spawn on map (Pistol, Shotgun, Sniper, Rocket, SMG), pickups respawn after 5s
 - [ ] Hit detection and damage system
 - [ ] 1v1 PvP matches: best-of-3 rounds, 30s each, 1 life per round
 - [ ] Arena shrink at 20s (sudden death)
