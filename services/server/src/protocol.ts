@@ -2,6 +2,7 @@
 export const enum ClientMsg {
   Input = 'input',
   Ready = 'ready',
+  BotAccept = 'bot_accept',
 }
 
 /** Server → Client message types */
@@ -11,6 +12,9 @@ export const enum ServerMsg {
   RoundEnd = 'roundEnd',
   MatchEnd = 'matchEnd',
   Error = 'error',
+  BotOffer = 'bot_offer',
+  BotJoined = 'bot_joined',
+  Welcome = 'welcome',
 }
 
 export interface InputPayload {

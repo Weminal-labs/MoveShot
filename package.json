@@ -2,8 +2,32 @@
   "name": "moveshot",
   "version": "1.0.0",
   "private": true,
+  "pnpm": {
+    "packageExtensions": {
+      "colyseus@*": {
+        "exports": {
+          ".": {
+            "import": "./build/index.mjs",
+            "require": "./build/index.js",
+            "default": "./build/index.js"
+          }
+        }
+      },
+      "@colyseus/core@*": {
+        "exports": {
+          ".": {
+            "import": "./build/index.mjs",
+            "require": "./build/index.js",
+            "default": "./build/index.js"
+          }
+        }
+      }
+    }
+  },
   "scripts": {
-    "dev": "concurrently \"pnpm --filter @arena/client dev\" \"pnpm --filter @arena/server dev\"",
+    "dev": "concurrently --names \"client,server\" --prefix-colors \"cyan,yellow\" \"pnpm --filter @arena/client dev\" \"pnpm --filter @arena/server dev\"",
+    "dev:client": "pnpm --filter @arena/client dev",
+    "dev:server": "pnpm --filter @arena/server dev",
     "build": "pnpm --filter @arena/sim build && pnpm --filter @arena/client build && pnpm --filter @arena/server build",
     "test": "pnpm --filter @arena/sim test",
     "typecheck": "pnpm -r typecheck"

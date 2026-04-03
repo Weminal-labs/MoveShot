@@ -34,7 +34,7 @@ it always points to the same thing.
 
 ---
 
-## Backlog — Phase 2: Multiplayer (April 5-8)
+## Completed — Phase 2: Multiplayer (April 3)
 
 | # | Status | Task | Feature | Notes |
 |---|--------|------|---------|-------|
@@ -42,17 +42,17 @@ it always points to the same thing.
 | T11 | `[x]` | Implement Phaser 3 GameScene: render players, platforms, projectiles, weapon pickups | [game-client-ui](../features/game-client-ui.md) | GameScene.ts drives local sim at 60Hz |
 | T12 | `[x]` | Implement GameScene HUD: HP bars above players, round timer (30s countdown), score display, weapon indicator | [game-client-ui](../features/game-client-ui.md) | Timer, score, round, HP bar, weapon label, phase overlay |
 | T13 | `[x]` | Implement input handling in GameScene: keyboard (WASD/arrows + mouse aim), encode to bitmask | [core-gameplay](../features/core-gameplay.md) | WASD + mouse aim; arrow keys reserved for Phase 2 |
-| T14 | `[ ]` | Implement Colyseus MatchRoom: room state schema mirroring sim GameState, message handlers | [multiplayer-networking](../features/multiplayer-networking.md) | MatchRoom.ts — see protocol spec |
-| T15 | `[ ]` | Implement server game loop in MatchRoom: run sim at 60Hz, broadcast state to clients | [multiplayer-networking](../features/multiplayer-networking.md) | Server is authoritative source of truth |
-| T16 | `[ ]` | Implement client Colyseus connection: join room, send inputs on change, receive state updates | [multiplayer-networking](../features/multiplayer-networking.md) | NetworkManager.ts |
-| T17 | `[ ]` | Implement client-side prediction: run sim locally ahead of server, reconcile on server state, use lastRemoteInput for opponent during prediction, tick-tagged input support | [multiplayer-networking](../features/multiplayer-networking.md) | PredictionManager.ts — see smoothing spec |
-| T18 | `[ ]` | Implement quickplay matchmaking: queue system, pair first-available, create MatchRoom | [multiplayer-networking](../features/multiplayer-networking.md) | matchmaking.ts |
-| T19 | `[ ]` | Implement round system: best-of-3 logic, 30s timer, round transitions, countdown, intermission | [core-gameplay](../features/core-gameplay.md) | Both in sim (step.ts) and MatchRoom |
-| T20 | `[ ]` | Implement arena shrink: walls close at 20s (tick 1200), force engagement in sudden death | [core-gameplay](../features/core-gameplay.md) | Arena wall closure in step.ts |
-| T21 | `[ ]` | Implement stomp/aerial slash mechanic: 1 dmg/2 ticks, 50 HP cap, rider can shoot, victim auto-runs, escape meter (17/press, decay 1/tick, threshold 100), 90-tick cooldown after escape | [core-gameplay](../features/core-gameplay.md) | Stomp values from Chickenz analysis |
-| T22 | `[ ]` | Implement match end flow: winner determination, final score, transition to results | [core-gameplay](../features/core-gameplay.md) | Match ends when one player wins 2 rounds |
-| T23 | `[ ]` | Implement BotAI for solo testing: basic movement, shooting, reaction delay | [multiplayer-networking](../features/multiplayer-networking.md) | BotAI.ts — 10 tick reaction delay |
-| T24 | `[ ]` | Implement lobby UI: player cards, ready state, matchmaking spinner | [game-client-ui](../features/game-client-ui.md) | React page with Colyseus lobby room |
+| T14 | `[x]` | Implement Colyseus MatchRoom: room state schema mirroring sim GameState, message handlers | [multiplayer-networking](../features/multiplayer-networking.md) | JSON broadcast per tick; room codes; reconnection window |
+| T15 | `[x]` | Implement server game loop in MatchRoom: run sim at 60Hz, broadcast state to clients | [multiplayer-networking](../features/multiplayer-networking.md) | 60Hz setInterval; bot timeout after 15s |
+| T16 | `[x]` | Implement client Colyseus connection: join room, send inputs on change, receive state updates | [multiplayer-networking](../features/multiplayer-networking.md) | NetworkManager.ts — joinQuickplay/createPrivateRoom/joinByCode |
+| T17 | `[x]` | Implement client-side prediction: run sim locally ahead of server, reconcile on server state, use lastRemoteInput for opponent during prediction, tick-tagged input support | [multiplayer-networking](../features/multiplayer-networking.md) | PredictionManager.ts + OpponentInterpolation.ts |
+| T18 | `[x]` | Implement quickplay matchmaking: queue system, pair first-available, create MatchRoom | [multiplayer-networking](../features/multiplayer-networking.md) | Colyseus joinOrCreate handles pairing natively |
+| T19 | `[x]` | Implement round system: best-of-3 logic, 30s timer, round transitions, countdown, intermission | [core-gameplay](../features/core-gameplay.md) | In packages/sim/step.ts (Phase 1) |
+| T20 | `[x]` | Implement arena shrink: walls close at 20s (tick 1200), force engagement in sudden death | [core-gameplay](../features/core-gameplay.md) | In packages/sim/step.ts (Phase 1) |
+| T21 | `[x]` | Implement stomp/aerial slash mechanic: 1 dmg/2 ticks, 50 HP cap, rider can shoot, victim auto-runs, escape meter (17/press, decay 1/tick, threshold 100), 90-tick cooldown after escape | [core-gameplay](../features/core-gameplay.md) | In packages/sim/stomp.ts (Phase 1) |
+| T22 | `[x]` | Implement match end flow: winner determination, final score, transition to results | [core-gameplay](../features/core-gameplay.md) | In packages/sim/step.ts; broadcast via MatchRoom |
+| T23 | `[x]` | Implement BotAI for solo testing: basic movement, shooting, reaction delay | [multiplayer-networking](../features/multiplayer-networking.md) | bot-ai.ts server-side + GameScene local bot (10-tick delay) |
+| T24 | `[x]` | Implement lobby UI: player cards, ready state, matchmaking spinner | [game-client-ui](../features/game-client-ui.md) | PlayPage.tsx — quickplay/private/join-by-code flows |
 
 ---
 

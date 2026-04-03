@@ -2,8 +2,12 @@ import Phaser from 'phaser';
 import {
   GameState, InputState, MatchPhase, RoundPhase, WeaponType,
   step, createInitialState, createDefaultMap,
-  PLAYER_W, PLAYER_H, PICKUP_W, PICKUP_H, TICK_RATE,
+  PLAYER_W, PLAYER_H, TICK_RATE,
 } from '@arena/sim';
+import { PredictionManager } from '../networking/prediction-manager.js';
+import { OpponentInterpolation } from '../networking/interpolation.js';
+import { networkManager } from '../networking/network-manager.js';
+import { eventBridge } from '../lib/event-bridge.js';
 
 const WEAPON_TEXTURE: Record<WeaponType, string> = {
   [WeaponType.Pistol]: 'bullet',
@@ -21,17 +25,41 @@ const PICKUP_TEXTURE: Record<WeaponType, string> = {
   [WeaponType.SMG]: 'pickup-smg',
 };
 
+export interface GameSceneData {
+  mode: 'solo' | 'network';
+  localPlayerIndex?: 0 | 1;
+}
+
 export class GameScene extends Phaser.Scene {
-  private state!: GameState;
   private map = createDefaultMap();
-  private inputs: [InputState, InputState] = [defaultInput(), defaultInput()];
-  private prevInputs: [InputState, InputState] = [defaultInput(), defaultInput()];
+  private mode: 'solo' | 'network' = 'solo';
+  private localPlayerIndex: 0 | 1 = 0;
+
+  // Solo mode
+  private soloState!: GameState;
+  private soloInputs: [InputState, InputState] = [defaultInput(), defaultInput()];
+  private soloPrevInputs: [InputState, InputState] = [defaultInput(), defaultInput()];
+
+  // Network mode
+  private prediction = new PredictionManager();
+  private opponentInterp = new OpponentInterpolation(TICK_RATE);
+  private networkState: GameState | null = null;
+  private networkTick = 0;
+
+  // Shared state for rendering
+  private renderState!: GameState;
+
   private tickTimer = 0;
   private readonly MS_PER_TICK = 1000 / TICK_RATE;
 
-  // Phaser objects
-  private playerSprites: [Phaser.GameObjects.Image, Phaser.GameObjects.Image] = [] as unknown as [Phaser.GameObjects.Image, Phaser.GameObjects.Image];
-  private playerHpBars: [Phaser.GameObjects.Graphics, Phaser.GameObjects.Graphics] = [] as unknown as [Phaser.GameObjects.Graphics, Phaser.GameObjects.Graphics];
+  // Input
+  private curInput: InputState = defaultInput();
+  private prevInput: InputState = defaultInput();
+  private wasd!: { up: Phaser.Input.Keyboard.Key; left: Phaser.Input.Keyboard.Key; right: Phaser.Input.Keyboard.Key; shoot: Phaser.Input.Keyboard.Key };
+
+  // Phaser display objects
+  private playerSprites: Phaser.GameObjects.Image[] = [];
+  private hpBars: Phaser.GameObjects.Graphics[] = [];
   private projectileGroup!: Phaser.GameObjects.Group;
   private pickupGroup!: Phaser.GameObjects.Group;
   private leftWall!: Phaser.GameObjects.Image;
@@ -41,92 +69,61 @@ export class GameScene extends Phaser.Scene {
     score: Phaser.GameObjects.Text;
     round: Phaser.GameObjects.Text;
     phase: Phaser.GameObjects.Text;
-    weapons: [Phaser.GameObjects.Text, Phaser.GameObjects.Text];
+    weapons: Phaser.GameObjects.Text[];
+    ping: Phaser.GameObjects.Text;
   };
-  private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private wasd!: {
-    up: Phaser.Input.Keyboard.Key;
-    left: Phaser.Input.Keyboard.Key;
-    right: Phaser.Input.Keyboard.Key;
-    shoot: Phaser.Input.Keyboard.Key;
-  };
+  private killFeed: Phaser.GameObjects.Text[] = [];
+  private networkUnsubscribers: Array<() => void> = [];
 
   constructor() {
     super({ key: 'GameScene' });
   }
 
-  create(): void {
-    const { width, height } = this.cameras.main;
+  init(data: GameSceneData): void {
+    this.mode = data.mode ?? 'solo';
+    this.localPlayerIndex = data.localPlayerIndex ?? 0;
+  }
 
-    // Camera background
+  create(): void {
     this.cameras.main.setBackgroundColor('#0a0a1a');
 
     // Draw platforms
     const platGfx = this.add.graphics();
     for (const plat of this.map.platforms) {
-      platGfx.fillStyle(0x3a3a5c, 1);
+      platGfx.fillStyle(0x2a2a4a, 1);
       platGfx.fillRect(plat.x, plat.y, plat.w, plat.h);
-      platGfx.lineStyle(2, 0x4ecdc4, 0.4);
+      platGfx.lineStyle(2, 0x4ecdc4, 0.3);
       platGfx.strokeRect(plat.x, plat.y, plat.w, plat.h);
     }
 
-    // Player sprites
+    // Players
     this.playerSprites = [
       this.add.image(0, 0, 'player0').setOrigin(0, 0),
       this.add.image(0, 0, 'player1').setOrigin(0, 0),
     ];
+    this.hpBars = [this.add.graphics(), this.add.graphics()];
 
-    // HP bars (graphics objects drawn each frame)
-    this.playerHpBars = [this.add.graphics(), this.add.graphics()];
-
-    // Projectiles
     this.projectileGroup = this.add.group();
-
-    // Pickups
     this.pickupGroup = this.add.group();
 
-    // Kill walls
     this.leftWall = this.add.image(0, 0, 'kill-wall').setOrigin(0, 0).setVisible(false);
     this.rightWall = this.add.image(0, 0, 'kill-wall').setOrigin(0, 0).setVisible(false);
 
     // HUD
+    const W = this.cameras.main.width;
     this.hud = {
-      timer: this.add.text(width / 2, 8, '30', {
-        fontFamily: 'Press Start 2P',
-        fontSize: '20px',
-        color: '#ffd700',
-      }).setOrigin(0.5, 0),
-      score: this.add.text(width / 2, 36, '0 — 0', {
-        fontFamily: 'Press Start 2P',
-        fontSize: '12px',
-        color: '#ffffff',
-      }).setOrigin(0.5, 0),
-      round: this.add.text(width / 2, 56, 'ROUND 1', {
-        fontFamily: 'Press Start 2P',
-        fontSize: '10px',
-        color: '#4ecdc4',
-      }).setOrigin(0.5, 0),
-      phase: this.add.text(width / 2, height / 2, '', {
-        fontFamily: 'Press Start 2P',
-        fontSize: '24px',
-        color: '#ffd700',
-      }).setOrigin(0.5, 0.5).setDepth(10),
+      timer: this.add.text(W / 2, 8, '30', { fontFamily: 'Press Start 2P', fontSize: '20px', color: '#ffd700' }).setOrigin(0.5, 0).setDepth(5),
+      score: this.add.text(W / 2, 36, '0 — 0', { fontFamily: 'Press Start 2P', fontSize: '12px', color: '#ffffff' }).setOrigin(0.5, 0).setDepth(5),
+      round: this.add.text(W / 2, 54, 'ROUND 1', { fontFamily: 'Press Start 2P', fontSize: '9px', color: '#4ecdc4' }).setOrigin(0.5, 0).setDepth(5),
+      phase: this.add.text(W / 2, this.cameras.main.height / 2, '', { fontFamily: 'Press Start 2P', fontSize: '22px', color: '#ffd700', stroke: '#000000', strokeThickness: 4 }).setOrigin(0.5, 0.5).setDepth(10),
       weapons: [
-        this.add.text(10, 10, 'PISTOL', {
-          fontFamily: 'Press Start 2P',
-          fontSize: '8px',
-          color: '#4ecdc4',
-        }),
-        this.add.text(width - 10, 10, 'PISTOL', {
-          fontFamily: 'Press Start 2P',
-          fontSize: '8px',
-          color: '#ff8c42',
-        }).setOrigin(1, 0),
+        this.add.text(10, 10, 'PISTOL', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#4ecdc4' }).setDepth(5),
+        this.add.text(W - 10, 10, 'PISTOL', { fontFamily: 'Press Start 2P', fontSize: '7px', color: '#ff8c42' }).setOrigin(1, 0).setDepth(5),
       ],
+      ping: this.add.text(W - 6, 56, '', { fontFamily: 'JetBrains Mono', fontSize: '9px', color: '#555577' }).setOrigin(1, 0).setDepth(5),
     };
 
     // Input
-    this.cursors = this.input.keyboard!.createCursorKeys();
     const kb = this.input.keyboard!;
     this.wasd = {
       up: kb.addKey(Phaser.Input.Keyboard.KeyCodes.W),
@@ -135,106 +132,167 @@ export class GameScene extends Phaser.Scene {
       shoot: kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE),
     };
 
-    // Initial state: solo vs bot
-    this.state = createInitialState(['Player', 'Bot'], this.map);
-    this.tickTimer = 0;
+    // Mode setup
+    if (this.mode === 'solo') {
+      this.soloState = createInitialState(['Player', 'Bot'], this.map);
+      this.renderState = this.soloState;
+    } else {
+      this.setupNetworkListeners();
+    }
   }
 
-  update(time: number, delta: number): void {
+  private setupNetworkListeners(): void {
+    const unsub1 = networkManager.on('welcome', ({ playerIndex }) => {
+      this.localPlayerIndex = playerIndex;
+    });
+
+    const unsub2 = networkManager.on('gameState', ({ state, tick }) => {
+      this.networkTick = tick;
+
+      // Update opponent interpolation
+      const remoteIdx = this.localPlayerIndex === 0 ? 1 : 0;
+      const remotePlayer = state.players[remoteIdx];
+      if (remotePlayer) this.opponentInterp.push(remotePlayer);
+
+      // Extract remote input from server state for prediction replay
+      // (We approximate from the state — server sends last inputs separately in a future improvement)
+      this.networkState = state;
+
+      // Reconcile prediction
+      if (this.prediction.state) {
+        this.renderState = this.prediction.reconcile(state, tick);
+      } else {
+        this.prediction.init(state, this.localPlayerIndex);
+        this.renderState = state;
+      }
+    });
+
+    const unsub3 = networkManager.on('matchEnd', ({ winner, scores }) => {
+      eventBridge.emit('MATCH_ENDED', { winner: winner ?? -1, scores: scores as [number, number] });
+    });
+
+    this.networkUnsubscribers.push(unsub1, unsub2, unsub3);
+  }
+
+  shutdown(): void {
+    this.networkUnsubscribers.forEach((u) => u());
+    this.networkUnsubscribers = [];
+  }
+
+  update(_time: number, delta: number): void {
     this.tickTimer += delta;
 
-    // Run sim ticks to catch up
     while (this.tickTimer >= this.MS_PER_TICK) {
-      this.prevInputs = [{ ...this.inputs[0] }, { ...this.inputs[1] }];
+      this.prevInput = { ...this.curInput };
       this.gatherInput();
-      this.botInput();
-      this.state = step(this.state, this.inputs, this.prevInputs, this.map);
+
+      if (this.mode === 'solo') {
+        this.soloTick();
+      } else {
+        this.networkTick_();
+      }
+
       this.tickTimer -= this.MS_PER_TICK;
     }
 
-    this.renderState();
+    this.renderFrame();
   }
 
   private gatherInput(): void {
-    const { left, right, up } = this.cursors;
-    const cam = this.cameras.main;
+    const prev = this.prevInput;
+    void prev;
+    const p = this.mode === 'solo'
+      ? this.soloState.players[0]!
+      : (this.renderState?.players[this.localPlayerIndex] ?? { x: 400, y: 300 });
 
-    // Player 0: WASD + mouse
-    const i0 = this.inputs[0]!;
-    i0.left = this.wasd.left.isDown;
-    i0.right = this.wasd.right.isDown;
-    i0.jump = this.wasd.up.isDown;
-    i0.shoot = this.input.activePointer.isDown || this.wasd.shoot.isDown;
+    const wx = this.input.activePointer.worldX;
+    const wy = this.input.activePointer.worldY;
 
-    const p0 = this.state.players[0]!;
-    const wx = this.input.activePointer.worldX ?? (p0.x + PLAYER_W / 2 + 50);
-    const wy = this.input.activePointer.worldY ?? (p0.y + PLAYER_H / 2);
-    i0.aimAngle = Math.atan2(wy - (p0.y + PLAYER_H / 2), wx - (p0.x + PLAYER_W / 2));
+    this.curInput = {
+      left: this.wasd.left.isDown,
+      right: this.wasd.right.isDown,
+      jump: this.wasd.up.isDown,
+      shoot: this.input.activePointer.isDown || this.wasd.shoot.isDown,
+      interact: false,
+      aimAngle: Math.atan2(wy - (p.y + PLAYER_H / 2), wx - (p.x + PLAYER_W / 2)),
+    };
+  }
 
-    void cam;
-    void left; void right; void up;
+  private soloTick(): void {
+    this.soloPrevInputs = [{ ...this.soloInputs[0] }, { ...this.soloInputs[1] }];
+    this.soloInputs[0] = { ...this.curInput };
+    this.botInput();
+
+    this.soloState = step(this.soloState, this.soloInputs, this.soloPrevInputs, this.map);
+    this.renderState = this.soloState;
+  }
+
+  private networkTick_(): void {
+    if (!this.prediction.state) return;
+    this.renderState = this.prediction.predict(this.curInput, this.prevInput);
+    // Send input to server
+    networkManager.sendInput(this.curInput);
   }
 
   private botInput(): void {
-    // Very simple bot: chase player 0 and shoot at it
-    const bot = this.state.players[1]!;
-    const target = this.state.players[0]!;
-    const i1 = this.inputs[1]!;
-
+    const bot = this.soloState.players[1]!;
+    const target = this.soloState.players[0]!;
     if (!bot.alive || !target.alive) {
-      i1.left = i1.right = i1.jump = i1.shoot = false;
+      this.soloInputs[1] = defaultInput();
       return;
     }
-
     const dx = target.x - bot.x;
     const dy = target.y - bot.y;
-
-    i1.left = dx < -10;
-    i1.right = dx > 10;
-    i1.jump = bot.grounded && (dy < -80 || !bot.grounded);
-    i1.shoot = Math.abs(dx) < 300;
-    i1.aimAngle = Math.atan2(dy + PLAYER_H / 2, dx + PLAYER_W / 2);
+    this.soloInputs[1] = {
+      left: dx < -10,
+      right: dx > 10,
+      jump: bot.grounded && dy < -80,
+      shoot: Math.abs(dx) < 300,
+      interact: false,
+      aimAngle: Math.atan2(dy + PLAYER_H / 2, dx + PLAYER_W / 2),
+    };
   }
 
-  private renderState(): void {
-    const { width, height } = this.cameras.main;
-    const { players, projectiles, pickups, arena, round, matchPhase } = this.state;
+  private renderFrame(): void {
+    if (!this.renderState) return;
+    const { players, projectiles, pickups, arena, round, matchPhase } = this.renderState;
+    const W = this.cameras.main.width;
 
     // Players
     for (let i = 0; i < 2; i++) {
       const p = players[i]!;
       const sprite = this.playerSprites[i]!;
-      sprite.setPosition(p.x, p.y);
-      sprite.setVisible(p.alive || p.deathLingerTimer > 0);
-      sprite.setAlpha(p.alive ? 1 : 0.4);
-      if (p.facing === -1) {
-        sprite.setFlipX(true);
-      } else {
-        sprite.setFlipX(false);
+      const bar = this.hpBars[i]!;
+
+      // In network mode, use smoothed position for local player
+      let rx = p.x, ry = p.y;
+      if (this.mode === 'network' && i === this.localPlayerIndex) {
+        const smooth = this.prediction.smoothedPosition;
+        rx = smooth.x;
+        ry = smooth.y;
+      } else if (this.mode === 'network' && i !== this.localPlayerIndex) {
+        const interp = this.opponentInterp.getInterpolated();
+        if (interp) { rx = interp.x; ry = interp.y; }
       }
 
-      // HP bar above player
-      const hpBar = this.playerHpBars[i]!;
-      hpBar.clear();
+      sprite.setPosition(rx, ry).setVisible(p.alive || p.deathLingerTimer > 0);
+      sprite.setAlpha(p.alive ? 1 : 0.3);
+      sprite.setFlipX(p.facing === -1);
+
+      bar.clear();
       if (p.alive || p.deathLingerTimer > 0) {
-        const barW = 30;
-        const barH = 4;
-        const bx = p.x - 3;
-        const by = p.y - 10;
-        hpBar.fillStyle(0x333344);
-        hpBar.fillRect(bx, by, barW, barH);
-        const hpFrac = p.hp / 100;
-        const hpColor = hpFrac > 0.5 ? 0x44ff88 : hpFrac > 0.25 ? 0xffaa00 : 0xff4444;
-        hpBar.fillStyle(hpColor);
-        hpBar.fillRect(bx, by, barW * hpFrac, barH);
+        const bx = rx - 3, by = ry - 10;
+        bar.fillStyle(0x222233).fillRect(bx, by, 30, 4);
+        const frac = p.hp / 100;
+        const col = frac > 0.5 ? 0x44ff88 : frac > 0.25 ? 0xffaa00 : 0xff4444;
+        bar.fillStyle(col).fillRect(bx, by, 30 * frac, 4);
       }
     }
 
     // Projectiles
     this.projectileGroup.clear(true, true);
     for (const proj of projectiles) {
-      const tex = WEAPON_TEXTURE[proj.weapon] ?? 'bullet';
-      const img = this.add.image(proj.x, proj.y, tex);
+      const img = this.add.image(proj.x, proj.y, WEAPON_TEXTURE[proj.weapon] ?? 'bullet');
       img.setRotation(Math.atan2(proj.vy, proj.vx));
       this.projectileGroup.add(img);
     }
@@ -243,9 +301,8 @@ export class GameScene extends Phaser.Scene {
     this.pickupGroup.clear(true, true);
     for (const pickup of pickups) {
       if (pickup.respawnTimer > 0) continue;
-      const tex = PICKUP_TEXTURE[pickup.weapon] ?? 'pickup-pistol';
-      const img = this.add.image(pickup.x, pickup.y, tex);
-      img.setRotation(this.time.now * 0.002); // slow spin
+      const img = this.add.image(pickup.x, pickup.y, PICKUP_TEXTURE[pickup.weapon] ?? 'pickup-pistol');
+      img.setRotation(this.time.now * 0.002);
       this.pickupGroup.add(img);
     }
 
@@ -259,35 +316,41 @@ export class GameScene extends Phaser.Scene {
     }
 
     // HUD
-    const roundTicksLeft = Math.max(0, 1800 - round.tick);
-    const secsLeft = Math.ceil(roundTicksLeft / 60);
-    this.hud.timer.setText(String(secsLeft));
-    this.hud.timer.setColor(secsLeft <= 10 ? '#ff4444' : '#ffd700');
+    const secs = Math.ceil(Math.max(0, 1800 - round.tick) / 60);
+    this.hud.timer.setText(String(secs)).setColor(secs <= 10 ? '#ff4444' : '#ffd700');
     this.hud.score.setText(`${round.scores[0]} — ${round.scores[1]}`);
     this.hud.round.setText(`ROUND ${round.roundNumber}`);
-    this.hud.weapons[0]!.setText(players[0]!.weapon.toUpperCase());
-    this.hud.weapons[1]!.setText(players[1]!.weapon.toUpperCase());
+    this.hud.weapons[0]?.setText(players[0]!.weapon.toUpperCase());
+    this.hud.weapons[1]?.setText(players[1]!.weapon.toUpperCase());
+    if (this.mode === 'network') this.hud.ping.setText(`tick ${this.networkTick}`);
 
     // Phase overlay
-    if (round.phase === RoundPhase.Spawn) {
-      const countdown = Math.ceil((60 - round.tick) / 20);
-      this.hud.phase.setVisible(true).setText(countdown > 0 ? String(countdown) : 'FIGHT!');
+    const showPhase = (text: string) => this.hud.phase.setVisible(true).setText(text);
+    if (matchPhase === MatchPhase.Countdown) {
+      const c = Math.ceil(this.renderState.countdownTick / 60);
+      showPhase(c > 0 ? String(c) : 'FIGHT!');
+    } else if (round.phase === RoundPhase.Spawn && round.tick <= 60) {
+      const c = Math.ceil((60 - round.tick) / 20);
+      showPhase(c > 0 ? String(c) : 'FIGHT!');
     } else if (round.phase === RoundPhase.Ended) {
-      const winner = round.winner !== null ? players[round.winner]!.id : 'DRAW';
-      this.hud.phase.setVisible(true).setText(`${winner} WINS ROUND!`);
+      const name = round.winner !== null ? players[round.winner]!.id : 'DRAW';
+      showPhase(`${name} WINS ROUND!`);
     } else if (matchPhase === MatchPhase.Intermission) {
-      this.hud.phase.setVisible(true).setText('NEXT ROUND...');
+      showPhase('NEXT ROUND...');
     } else if (matchPhase === MatchPhase.Ended) {
-      const winner = this.state.matchWinner !== null ? players[this.state.matchWinner]!.id : 'DRAW';
-      this.hud.phase.setVisible(true).setText(`${winner} WINS!\n\nClick to restart`);
+      const winner = this.renderState.matchWinner;
+      const name = winner !== null ? players[winner]!.id : 'DRAW';
+      showPhase(`${name} WINS!\n\nClick to restart`);
       if (this.input.activePointer.isDown) {
-        this.state = createInitialState(['Player', 'Bot'], this.map);
+        if (this.mode === 'solo') {
+          this.soloState = createInitialState(['Player', 'Bot'], this.map);
+        }
       }
     } else {
       this.hud.phase.setVisible(false);
     }
 
-    void width; void height;
+    void W;
   }
 }
 

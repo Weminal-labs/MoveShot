@@ -1,8 +1,20 @@
 import { Room, Client } from 'colyseus';
 import {
-  GameState, InputState, step, createInitialState, createDefaultMap, MatchPhase, TICK_RATE,
+  GameState, InputState, step, createInitialState, createDefaultMap,
+  MatchPhase, TICK_RATE,
 } from '@arena/sim';
-import { ClientMsg, InputPayload, ServerMsg } from '../protocol.js';
+import { ClientMsg, ServerMsg, InputPayload } from '../protocol';
+import { BotAI } from '../bot-ai';
+
+const BOT_OFFER_DELAY_MS = 15_000;
+const RECONNECT_WINDOW_S = 5;
+const ROOM_DISPOSAL_DELAY_MS = 10_000;
+
+interface PlayerMeta {
+  username: string;
+  playerIndex: 0 | 1;
+  isBot: boolean;
+}
 
 export class MatchRoom extends Room {
   maxClients = 2;
@@ -11,59 +23,135 @@ export class MatchRoom extends Room {
   private map = createDefaultMap();
   private inputs: [InputState, InputState] = [defaultInput(), defaultInput()];
   private prevInputs: [InputState, InputState] = [defaultInput(), defaultInput()];
-  private playerIndices = new Map<string, 0 | 1>();
+  private playerMeta = new Map<string, PlayerMeta>();
   private tickInterval?: ReturnType<typeof setInterval>;
+  private botOfferTimer?: ReturnType<typeof setTimeout>;
+  private botAI?: BotAI;
+  private botPlayerIndex?: 0 | 1;
+  private serverTick = 0;
+  private isPrivate = false;
+  private roomCode = '';
 
-  onCreate(): void {
-    this.setMetadata({ name: 'Match' });
+  onCreate(options: { mode?: string; username?: string }): void {
+    this.isPrivate = options.mode === 'private';
+    this.roomCode = this.generateRoomCode();
+    this.setMetadata({ mode: options.mode ?? 'quickplay', roomCode: this.roomCode });
 
+    // Register input handler
     this.onMessage(ClientMsg.Input, (client: Client, payload: InputPayload) => {
-      const idx = this.playerIndices.get(client.sessionId);
-      if (idx === undefined) return;
-      this.inputs[idx] = {
-        left: payload.left,
-        right: payload.right,
-        jump: payload.jump,
-        shoot: payload.shoot,
-        interact: payload.interact,
-        aimAngle: Math.max(-Math.PI, Math.min(Math.PI, payload.aimAngle)),
-      };
+      this.handleInput(client, payload);
     });
 
     this.onMessage(ClientMsg.Ready, (client: Client) => {
-      console.log(`[match] ${client.sessionId} ready`);
-      if (this.clients.length === 2) {
-        this.startMatch();
-      }
+      console.log(`[match:${this.roomId}] ${client.sessionId} ready`);
     });
+
+    console.log(`[match:${this.roomId}] room created (code: ${this.roomCode})`);
   }
 
-  onJoin(client: Client): void {
-    const idx = this.clients.length === 1 ? 0 : 1;
-    this.playerIndices.set(client.sessionId, idx as 0 | 1);
-    console.log(`[match] ${client.sessionId} joined as player ${idx}`);
+  onJoin(client: Client, options: { username?: string } = {}): void {
+    const idx = this.playerMeta.size as 0 | 1;
+    this.playerMeta.set(client.sessionId, {
+      username: options.username ?? `Player${idx + 1}`,
+      playerIndex: idx,
+      isBot: false,
+    });
 
-    // Send player index to client
-    client.send('welcome', { playerIndex: idx });
+    console.log(`[match:${this.roomId}] ${client.sessionId} joined as P${idx}`);
+
+    // Send welcome with player index + room code
+    client.send('welcome', { playerIndex: idx, roomCode: this.roomCode });
+
+    if (this.clients.length === 1) {
+      // First player waiting — start bot offer timer
+      this.botOfferTimer = setTimeout(() => {
+        this.offerBotMatch(client);
+      }, BOT_OFFER_DELAY_MS);
+    } else if (this.clients.length === 2) {
+      // Cancel bot timer
+      if (this.botOfferTimer) {
+        clearTimeout(this.botOfferTimer);
+        this.botOfferTimer = undefined;
+      }
+      this.startMatch();
+    }
   }
 
-  onLeave(client: Client, consented: boolean): void {
-    const idx = this.playerIndices.get(client.sessionId);
-    console.log(`[match] ${client.sessionId} (P${idx}) left. Consented: ${consented}`);
+  async onLeave(client: Client, consented: boolean): Promise<void> {
+    const meta = this.playerMeta.get(client.sessionId);
+    console.log(`[match:${this.roomId}] ${client.sessionId} left (consented: ${consented})`);
+
+    if (!consented && this.tickInterval) {
+      // Offer reconnection window
+      this.broadcast(ServerMsg.Error, { code: 'opponent_disconnected', message: 'Opponent disconnected — waiting for reconnect...' });
+      try {
+        await this.allowReconnection(client, RECONNECT_WINDOW_S);
+        console.log(`[match:${this.roomId}] ${client.sessionId} reconnected`);
+        return;
+      } catch {
+        // Reconnection failed — forfeit remaining rounds
+        console.log(`[match:${this.roomId}] ${client.sessionId} forfeit after timeout`);
+        if (meta) {
+          this.broadcast(ServerMsg.MatchEnd, {
+            winner: meta.playerIndex === 0 ? 1 : 0,
+            scores: this.gameState?.round?.scores ?? [0, 0],
+            forfeit: true,
+          });
+        }
+      }
+    }
+
     this.stopMatch();
   }
 
   onDispose(): void {
     this.stopMatch();
+    console.log(`[match:${this.roomId}] disposed`);
+  }
+
+  // ----- Private methods -----
+
+  private offerBotMatch(client: Client): void {
+    client.send('bot_offer', { message: 'No opponent found. Start a bot match?', autoAcceptIn: 5 });
+    // Auto-accept after 5 more seconds
+    setTimeout(() => {
+      if (this.clients.includes(client) && this.clients.length === 1) {
+        this.addBot();
+      }
+    }, 5_000);
+
+    this.onMessage('bot_accept', (c: Client) => {
+      if (c.sessionId === client.sessionId) {
+        this.addBot();
+      }
+    });
+  }
+
+  private addBot(): void {
+    const botIdx: 0 | 1 = 1;
+    this.botPlayerIndex = botIdx;
+    this.botAI = new BotAI();
+    this.playerMeta.set('__bot__', { username: 'Bot', playerIndex: botIdx, isBot: true });
+
+    this.broadcast('bot_joined', { playerIndex: botIdx });
+    this.startMatch();
+  }
+
+  private buildPlayerIds(): [string, string] {
+    const entries = Array.from(this.playerMeta.entries())
+      .sort((a, b) => a[1].playerIndex - b[1].playerIndex);
+    return [
+      entries[0]?.[1].username ?? 'Player1',
+      entries[1]?.[1].username ?? 'Player2',
+    ];
   }
 
   private startMatch(): void {
-    const ids = Array.from(this.playerIndices.entries())
-      .sort((a, b) => a[1] - b[1])
-      .map(([sessionId]) => sessionId);
+    const ids = this.buildPlayerIds();
+    this.gameState = createInitialState(ids, this.map);
+    this.serverTick = 0;
 
-    this.gameState = createInitialState([ids[0] ?? 'P0', ids[1] ?? 'P1'], this.map);
-
+    this.broadcast(ServerMsg.RoundStart, { round: 1 });
     this.tickInterval = setInterval(() => this.tick(), 1000 / TICK_RATE);
   }
 
@@ -72,22 +160,64 @@ export class MatchRoom extends Room {
       clearInterval(this.tickInterval);
       this.tickInterval = undefined;
     }
+    if (this.botOfferTimer) {
+      clearTimeout(this.botOfferTimer);
+      this.botOfferTimer = undefined;
+    }
   }
 
   private tick(): void {
+    this.serverTick++;
+
+    // Bot input
+    if (this.botAI !== undefined && this.botPlayerIndex !== undefined) {
+      this.inputs[this.botPlayerIndex] = this.botAI.generateInput(this.gameState, this.botPlayerIndex);
+    }
+
     this.prevInputs = [{ ...this.inputs[0] }, { ...this.inputs[1] }];
     this.gameState = step(this.gameState, this.inputs, this.prevInputs, this.map);
 
-    // Broadcast state snapshot
-    this.broadcast(ServerMsg.GameState, this.gameState);
+    // Broadcast state with server tick for client reconciliation
+    this.broadcast(ServerMsg.GameState, { state: this.gameState, tick: this.serverTick });
 
     if (this.gameState.matchPhase === MatchPhase.Ended) {
+      const winner = this.gameState.matchWinner;
       this.broadcast(ServerMsg.MatchEnd, {
-        winner: this.gameState.matchWinner,
+        winner,
+        winnerName: winner !== null ? this.buildPlayerIds()[winner] : null,
         scores: this.gameState.round.scores,
+        forfeit: false,
       });
       this.stopMatch();
+
+      // Dispose room after delay
+      setTimeout(() => {
+        this.disconnect();
+      }, ROOM_DISPOSAL_DELAY_MS);
     }
+  }
+
+  private handleInput(client: Client, payload: InputPayload): void {
+    const meta = this.playerMeta.get(client.sessionId);
+    if (!meta) return;
+
+    // Validate
+    if (!Number.isFinite(payload.aimAngle)) return;
+    const idx = meta.playerIndex;
+
+    this.inputs[idx] = {
+      left: !!payload.left,
+      right: !!payload.right,
+      jump: !!payload.jump,
+      shoot: !!payload.shoot,
+      interact: !!payload.interact,
+      aimAngle: Math.max(-Math.PI, Math.min(Math.PI, payload.aimAngle)),
+    };
+  }
+
+  private generateRoomCode(): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    return Array.from({ length: 6 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
   }
 }
 

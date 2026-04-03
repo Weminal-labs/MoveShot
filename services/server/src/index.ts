@@ -2,8 +2,8 @@ import express from 'express';
 import { createServer } from 'http';
 import { Server } from 'colyseus';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { MatchRoom } from './rooms/MatchRoom.js';
-import { LobbyRoom } from './rooms/LobbyRoom.js';
+import { MatchRoom } from './rooms/MatchRoom';
+import { LobbyRoom } from './rooms/LobbyRoom';
 
 const app = express();
 const httpServer = createServer(app);
