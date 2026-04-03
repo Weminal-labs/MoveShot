@@ -6,15 +6,20 @@
 - **Game Engine:** Phaser 3 (v3.87+) — proven 2D WebGL/Canvas framework, same as Chickenz reference
 - **UI Framework:** React + Vite — required for InterwovenKit; fast builds + HMR
 - **Language:** TypeScript — type safety across client, server, shared sim
-- **Blockchain SDK:** @initia/interwovenkit-react — wallet, auto-signing, tx flows (hackathon mandatory)
+- **Blockchain SDK:** @initia/interwovenkit-react (v1+) — wallet, auto-signing, tx flows (hackathon mandatory)
 - **Chain Client:** @initia/initia.js — direct Initia chain interaction
-- **Peers:** @tanstack/react-query, wagmi (InterwovenKit peer deps)
+- **Proto Bindings:** @initia/initia.proto — move, bank, auth protobuf definitions
+- **HTTP State Management:** @tanstack/react-query — server state caching
+- **Wallet Hooks:** wagmi (v2.17.2+) — peer dep for InterwovenKit
+- **Polyfills:** vite-plugin-node-polyfills — Node.js modules for browser (crypto, stream, etc.)
 
 ## Backend (Game Server)
 - **Framework:** Colyseus.js — purpose-built multiplayer rooms, matchmaking, state sync
 - **Runtime:** Node.js (Cloudflare Workers / Durable Objects for production)
 - **Protocol:** WebSocket at 60Hz tick rate
 - **Shared Sim:** @arena/sim monorepo package — deterministic simulation shared with client
+- **Cryptography:** @noble/ed25519 — server match result signing (no external deps)
+- **Utilities:** uuid — unique identifiers for matches and records
 
 ## Blockchain (On-Chain)
 - **L2 Rollup:** Initia Minitia (MoveVM) — 500ms blocks, 10K TPS, custom gas

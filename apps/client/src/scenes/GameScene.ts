@@ -7,7 +7,7 @@ import {
 import { PredictionManager } from '../networking/prediction-manager.js';
 import { OpponentInterpolation } from '../networking/interpolation.js';
 import { networkManager } from '../networking/network-manager.js';
-import { eventBridge } from '../lib/event-bridge.js';
+import { eventBridge } from '../bridge/EventBridge.js';
 
 const WEAPON_TEXTURE: Record<WeaponType, string> = {
   [WeaponType.Pistol]: 'bullet',
@@ -168,7 +168,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     const unsub3 = networkManager.on('matchEnd', ({ winner, scores }) => {
-      eventBridge.emit('MATCH_ENDED', { winner: winner ?? -1, scores: scores as [number, number] });
+      eventBridge.emit('MATCH_ENDED', { winner: winner ?? null, scores: scores as [number, number] });
     });
 
     this.networkUnsubscribers.push(unsub1, unsub2, unsub3);

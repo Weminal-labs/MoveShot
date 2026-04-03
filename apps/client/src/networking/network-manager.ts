@@ -19,7 +19,20 @@ export type NetworkEventMap = {
   gameState: ServerGameStateMsg;
   roundStart: { round: number };
   roundEnd: { winner: number | null };
-  matchEnd: { winner: number | null; winnerName: string | null; scores: [number, number]; forfeit: boolean };
+  matchEnd: {
+    winner: number | null;
+    winnerName: string | null;
+    scores: [number, number];
+    forfeit: boolean;
+    attestation?: {
+      matchId: string;
+      winner: string;
+      loser: string;
+      winnerScore: number;
+      loserScore: number;
+      signatureHex: string;
+    };
+  };
   error: { code: string; message: string };
   bot_offer: { message: string; autoAcceptIn: number };
   bot_joined: { playerIndex: 0 | 1 };

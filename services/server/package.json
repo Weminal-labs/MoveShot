@@ -11,8 +11,10 @@
   "dependencies": {
     "@arena/sim": "workspace:*",
     "@colyseus/ws-transport": "^0.15.0",
+    "@noble/ed25519": "^3.0.1",
     "colyseus": "^0.15.0",
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "uuid": "^13.0.0"
   },
   "devDependencies": {
     "@types/express": "^5.0.1",

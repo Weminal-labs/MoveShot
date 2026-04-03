@@ -5,6 +5,8 @@ import {
 } from '@arena/sim';
 import { ClientMsg, ServerMsg, InputPayload } from '../protocol';
 import { BotAI } from '../bot-ai';
+import { signMatchResult } from '../attestation';
+import { v4 as uuidv4 } from 'uuid';
 
 const BOT_OFFER_DELAY_MS = 15_000;
 const RECONNECT_WINDOW_S = 5;
@@ -31,6 +33,8 @@ export class MatchRoom extends Room {
   private serverTick = 0;
   private isPrivate = false;
   private roomCode = '';
+  // wallet addresses indexed by playerIndex — set when client joins with walletAddress option
+  private walletAddresses: [string | null, string | null] = [null, null];
 
   onCreate(options: { mode?: string; username?: string }): void {
     this.isPrivate = options.mode === 'private';
@@ -49,13 +53,18 @@ export class MatchRoom extends Room {
     console.log(`[match:${this.roomId}] room created (code: ${this.roomCode})`);
   }
 
-  onJoin(client: Client, options: { username?: string } = {}): void {
+  onJoin(client: Client, options: { username?: string; walletAddress?: string } = {}): void {
     const idx = this.playerMeta.size as 0 | 1;
     this.playerMeta.set(client.sessionId, {
       username: options.username ?? `Player${idx + 1}`,
       playerIndex: idx,
       isBot: false,
     });
+
+    // Store wallet address for on-chain match recording
+    if (options.walletAddress) {
+      this.walletAddresses[idx] = options.walletAddress;
+    }
 
     console.log(`[match:${this.roomId}] ${client.sessionId} joined as P${idx}`);
 
@@ -182,12 +191,11 @@ export class MatchRoom extends Room {
 
     if (this.gameState.matchPhase === MatchPhase.Ended) {
       const winner = this.gameState.matchWinner;
-      this.broadcast(ServerMsg.MatchEnd, {
-        winner,
-        winnerName: winner !== null ? this.buildPlayerIds()[winner] : null,
-        scores: this.gameState.round.scores,
-        forfeit: false,
-      });
+      const scores = this.gameState.round.scores;
+
+      // Sign match result for on-chain recording (async — don't block broadcast)
+      this.signAndBroadcastMatchEnd(winner, scores);
+
       this.stopMatch();
 
       // Dispose room after delay
@@ -195,6 +203,54 @@ export class MatchRoom extends Room {
         this.disconnect();
       }, ROOM_DISPOSAL_DELAY_MS);
     }
+  }
+
+  private async signAndBroadcastMatchEnd(
+    winner: number | null,
+    scores: [number, number],
+  ): Promise<void> {
+    const playerIds = this.buildPlayerIds();
+    const matchEndPayload: Record<string, unknown> = {
+      winner,
+      winnerName: winner !== null ? playerIds[winner] : null,
+      scores,
+      forfeit: false,
+    };
+
+    // Attempt to sign if both players have wallet addresses and there's a clear winner
+    if (winner !== null) {
+      const loser = winner === 0 ? 1 : 0;
+      const winnerAddress = this.walletAddresses[winner];
+      const loserAddress = this.walletAddresses[loser];
+
+      if (winnerAddress && loserAddress) {
+        try {
+          const matchId = uuidv4();
+          const attestation = await signMatchResult(
+            matchId,
+            winnerAddress,
+            loserAddress,
+            scores[winner],
+            scores[loser],
+          );
+
+          matchEndPayload.attestation = {
+            matchId,
+            winner: winnerAddress,
+            loser: loserAddress,
+            winnerScore: scores[winner],
+            loserScore: scores[loser],
+            signatureHex: attestation.signatureHex,
+          };
+
+          console.log(`[match:${this.roomId}] Match signed — id:${matchId}`);
+        } catch (err) {
+          console.error(`[match:${this.roomId}] Failed to sign match result:`, err);
+        }
+      }
+    }
+
+    this.broadcast(ServerMsg.MatchEnd, matchEndPayload);
   }
 
   private handleInput(client: Client, payload: InputPayload): void {
