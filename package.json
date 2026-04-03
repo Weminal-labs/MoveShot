@@ -1,0 +1,15 @@
+{
+  "name": "moveshot",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"pnpm --filter @arena/client dev\" \"pnpm --filter @arena/server dev\"",
+    "build": "pnpm --filter @arena/sim build && pnpm --filter @arena/client build && pnpm --filter @arena/server build",
+    "test": "pnpm --filter @arena/sim test",
+    "typecheck": "pnpm -r typecheck"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}

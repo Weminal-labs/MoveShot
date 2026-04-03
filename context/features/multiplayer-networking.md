@@ -74,8 +74,8 @@ Real-time multiplayer infrastructure for MoveShot using Colyseus.js. This featur
 1. Client captures keyboard and mouse input every frame (Phaser's input system).
 2. Input is encoded as an `InputState`: a `buttons` bitmask (LEFT=1, RIGHT=2, JUMP=4, SHOOT=8, INTERACT=16) and `aimX`/`aimY` (mouse world coordinates).
 3. Client only sends an input message to the server **when the input changes** (not every frame). This reduces bandwidth. If the player holds RIGHT and doesn't change anything, only one message is sent when RIGHT is first pressed.
-4. Client sends: `room.send("input", { buttons, aimX, aimY, tick })` where `tick` is the client's current predicted tick number.
-5. Server receives the input and stores it. The input applies starting from the **next server tick**.
+4. Client sends: `room.send("input", { buttons, aimX, aimY, tick })` where `tick` is the client's current predicted tick number. **Tick-tagged inputs:** if the input is for a future tick (up to 120 ticks ahead), server queues it in `inputQueues` and applies it at the exact target tick. This prevents "phantom edges" where an input edge (e.g., jump press) is applied at the wrong tick.
+5. Server receives the input and stores it. The server tracks both **current and previous inputs** per player for edge detection (e.g., press-to-jump). Missing input rule: if no input received for a tick, reuse the previous tick's input.
 
 #### Client-Side Prediction
 1. Client maintains its own local `GameState` and runs `step()` locally every frame (synchronized to 60Hz).
@@ -84,7 +84,7 @@ Real-time multiplayer infrastructure for MoveShot using Colyseus.js. This featur
 4. When the client receives an authoritative state from the server (tagged with the server's tick number):
    a. Client finds the server tick in its input buffer.
    b. Client sets its local state to the server state.
-   c. Client **replays** all inputs from the server tick to the current predicted tick, calling `step()` for each replayed tick with the stored inputs.
+   c. Client **replays** all inputs from the server tick to the current predicted tick, calling `step()` for each replayed tick with the stored inputs. **For the opponent, uses `lastRemoteInput`** (the opponent's last known buttons extracted from server state) instead of null input. This dramatically reduces prediction divergence.
    d. This produces a "reconciled" state that accounts for both server authority and local inputs that the server hasn't processed yet.
 5. If the reconciled position differs from the previously predicted position by more than a threshold, the client smoothly interpolates toward the corrected position rather than snapping (see Position Correction below).
 
@@ -115,7 +115,7 @@ Real-time multiplayer infrastructure for MoveShot using Colyseus.js. This featur
 
 - **Player disconnects mid-match:** Server starts a 5-second reconnection window. Opponent sees a "Opponent disconnected — waiting..." message. If reconnection fails, disconnected player forfeits all remaining rounds.
 - **Both players disconnect:** Room is disposed after 10 seconds. Match is recorded as abandoned (no winner).
-- **Input arrives for future tick:** Server ignores it. Inputs are only valid for the current or next tick.
+- **Input arrives for future tick:** Server queues it in `inputQueues` and applies it at the target tick (up to 120 ticks ahead). This supports tick-tagged inputs for precise input alignment.
 - **Input arrives for past tick:** Server applies it to the current tick (best effort). No rewinding.
 - **Server tick takes longer than 16.67ms:** The server logs a warning. If it happens consistently (>5% of ticks), the server reduces the tick rate to 30Hz temporarily and notifies clients.
 - **Client WebSocket drops without close frame:** Colyseus's built-in ping/pong detects the dead connection after ~5 seconds. `onLeave` fires with `consented = false`.
@@ -155,7 +155,7 @@ Real-time multiplayer infrastructure for MoveShot using Colyseus.js. This featur
 ## Security Considerations
 
 - **Server authority is absolute:** The server runs the canonical sim. Clients submit inputs only. A modified client cannot send "I'm at position X" or "my HP is 100" — the server determines all state.
-- **Input validation:** Server validates every input message: `buttons` must be a valid bitmask (0-31), `aimX`/`aimY` must be finite numbers within arena bounds, `tick` must be a reasonable number (not negative, not >1000 ticks ahead of server). Invalid inputs are silently dropped.
+- **Input validation:** Server validates every input message: `buttons` must be a valid bitmask (0-31), `aimX`/`aimY` must be finite numbers within arena bounds, `tick` must be a reasonable number (not negative, not >120 ticks ahead of server). Invalid inputs are silently dropped.
 - **Rate limiting inputs:** Server accepts at most 1 input message per tick per client (60/second). Excess messages are dropped. This prevents input flooding.
 - **WebSocket authentication:** `onAuth(client, options)` validates the player's session. For MVP, this is a username + optional wallet address. Post-MVP, this should include a signed challenge to verify wallet ownership.
 - **Room code brute force:** Room codes are 6 alphanumeric characters (2.1 billion possibilities). Colyseus also requires the room to exist and accept joins. Rate limiting on join attempts (5 per minute per IP) prevents brute force.
@@ -281,6 +281,9 @@ export class MatchRoom extends Room<GameStateSchema> {
   maxClients = 2;
   private simState: GameState | null = null;
   private currentInputs: Map<string, InputState> = new Map();
+  private prevInputs: Map<string, InputState> = new Map();
+  private inputQueues: Map<string, Array<{ tick: number; input: InputState }>> = new Map();
+  private lastRemoteButtons: Map<string, number> = new Map(); // for client prediction hints
   private gameLoop: NodeJS.Timeout | null = null;
   private botAI: BotAI | null = null;
 
@@ -336,8 +339,18 @@ export class MatchRoom extends Room<GameStateSchema> {
     const buttons = typeof data.buttons === "number" ? data.buttons & 0x1F : 0;
     const aimX = typeof data.aimX === "number" && isFinite(data.aimX) ? data.aimX : 0;
     const aimY = typeof data.aimY === "number" && isFinite(data.aimY) ? data.aimY : 0;
+    const input: InputState = { buttons, aimX, aimY };
 
-    this.currentInputs.set(sessionId, { buttons, aimX, aimY });
+    // Support tick-tagged inputs for precise alignment
+    const targetTick = typeof data.tick === "number" ? data.tick : -1;
+    if (targetTick > 0 && this.simState && targetTick > this.simState.tick
+        && targetTick <= this.simState.tick + 120) {
+      // Queue for future tick
+      if (!this.inputQueues.has(sessionId)) this.inputQueues.set(sessionId, []);
+      this.inputQueues.get(sessionId)!.push({ tick: targetTick, input });
+    } else {
+      this.currentInputs.set(sessionId, input);
+    }
   }
 
   private startMatch() {
@@ -355,17 +368,34 @@ export class MatchRoom extends Room<GameStateSchema> {
   private tick() {
     if (!this.simState) return;
 
+    // Apply any queued tick-tagged inputs for this tick
+    for (const [id, queue] of this.inputQueues) {
+      const idx = queue.findIndex(q => q.tick === this.simState!.tick + 1);
+      if (idx !== -1) {
+        this.currentInputs.set(id, queue[idx].input);
+        queue.splice(idx, 1);
+      }
+    }
+
     // Collect inputs (including bot if present)
     const inputs: Record<string, InputState> = {};
+    const prevInputs: Record<string, InputState> = {};
     for (const [id, input] of this.currentInputs) {
       inputs[id] = input;
+      prevInputs[id] = this.prevInputs.get(id) ?? { buttons: 0, aimX: 0, aimY: 0 };
     }
     if (this.botAI) {
       inputs[this.botAI.id] = this.botAI.getInput(this.simState);
+      prevInputs[this.botAI.id] = this.prevInputs.get(this.botAI.id) ?? { buttons: 0, aimX: 0, aimY: 0 };
     }
 
-    // Step sim
-    this.simState = step(this.simState, inputs);
+    // Step sim with both current and previous inputs (for edge detection)
+    this.simState = step(this.simState, inputs, prevInputs);
+
+    // Store current as previous for next tick
+    for (const [id, input] of Object.entries(inputs)) {
+      this.prevInputs.set(id, input);
+    }
 
     // Sync sim state to Colyseus schema
     this.syncState(this.simState);

@@ -22,15 +22,15 @@ it always points to the same thing.
 
 | # | Status | Task | Feature | Notes |
 |---|--------|------|---------|-------|
-| T1 | `[ ]` | Initialize pnpm monorepo with workspaces: apps/client, packages/sim, services/server, contracts/arena | Setup | `pnpm init`, create workspace config, tsconfig base |
-| T2 | `[ ]` | Scaffold apps/client: Vite + React + TypeScript, install Phaser 3 | [game-client-ui](../features/game-client-ui.md) | `npm create vite@latest` with react-ts template |
-| T3 | `[ ]` | Scaffold services/server: Colyseus.js + TypeScript | [multiplayer-networking](../features/multiplayer-networking.md) | Install colyseus, @colyseus/ws-transport |
-| T4 | `[ ]` | Create packages/sim with TypeScript: types.ts, constants.ts | [core-gameplay](../features/core-gameplay.md) | Shared between client and server |
-| T5 | `[ ]` | Implement physics engine in packages/sim: gravity, movement, AABB collision, platform detection | [core-gameplay](../features/core-gameplay.md) | physics.ts — see feature spec for exact values |
-| T6 | `[ ]` | Implement weapon system in packages/sim: 5 weapon types with damage, cooldown, projectile behavior | [core-gameplay](../features/core-gameplay.md) | weapons.ts + projectiles.ts |
-| T7 | `[ ]` | Implement game step loop in packages/sim: 16 sub-steps per tick, deterministic | [core-gameplay](../features/core-gameplay.md) | step.ts — see Chickenz reference |
-| T8 | `[ ]` | Create arena map definition: platforms, spawn points, boundaries, weapon pickup locations | [core-gameplay](../features/core-gameplay.md) | map.ts |
-| T9 | `[ ]` | Create placeholder pixel art: character spritesheet (idle/run/jump/shoot/death, 24x32px), weapon sprites, platform tileset, projectile sprites | [game-client-ui](../features/game-client-ui.md) | Can use placeholder colors/shapes, polish later |
+| T1 | `[x]` | Initialize pnpm monorepo with workspaces: apps/client, packages/sim, services/server, contracts/arena | Setup | pnpm-workspace.yaml, tsconfig.base.json, root package.json |
+| T2 | `[x]` | Scaffold apps/client: Vite + React + TypeScript, install Phaser 3 | [game-client-ui](../features/game-client-ui.md) | Vite 6, React 19, react-router-dom, Phaser 3.87 |
+| T3 | `[x]` | Scaffold services/server: Colyseus.js + TypeScript | [multiplayer-networking](../features/multiplayer-networking.md) | Colyseus 0.15, MatchRoom + LobbyRoom stubs |
+| T4 | `[x]` | Create packages/sim with TypeScript: types.ts, constants.ts | [core-gameplay](../features/core-gameplay.md) | All game types + weapon stats table |
+| T5 | `[x]` | Implement physics engine in packages/sim: gravity, movement, AABB collision, platform detection, prevInput edge-triggered jump | [core-gameplay](../features/core-gameplay.md) | physics.ts — MTV collision, wall slide/jump, double jump |
+| T6 | `[x]` | Implement weapon system in packages/sim: 5 weapon types with damage, cooldown, projectile behavior, projectile lifetime, weapon pickup respawning (300 ticks) | [core-gameplay](../features/core-gameplay.md) | weapons.ts + projectiles.ts + stomp.ts |
+| T7 | `[x]` | Implement game step loop in packages/sim: single step per tick (no sub-steps), step(state, inputs, prevInputs), Mulberry32 seeded PRNG, deathLingerTimer (30 ticks) | [core-gameplay](../features/core-gameplay.md) | step.ts — full round/match flow |
+| T8 | `[x]` | Create arena map definition: platforms, spawn points, boundaries, weapon pickup locations | [core-gameplay](../features/core-gameplay.md) | map.ts — 9 platforms, 2 spawn points, 5 weapon spawns |
+| T9 | `[x]` | Create placeholder pixel art: character spritesheet (idle/run/jump/shoot/death, 24x32px), weapon sprites, platform tileset, projectile sprites | [game-client-ui](../features/game-client-ui.md) | BootScene generates colored rectangle textures procedurally |
 
 ---
 
@@ -38,18 +38,18 @@ it always points to the same thing.
 
 | # | Status | Task | Feature | Notes |
 |---|--------|------|---------|-------|
-| T10 | `[ ]` | Implement Phaser 3 BootScene: load all sprites, tilemaps, create animations | [game-client-ui](../features/game-client-ui.md) | Spritesheet definitions in feature spec |
-| T11 | `[ ]` | Implement Phaser 3 GameScene: render players, platforms, projectiles, weapon pickups | [game-client-ui](../features/game-client-ui.md) | Import sim types, render from GameState |
-| T12 | `[ ]` | Implement GameScene HUD: HP bars above players, round timer (30s countdown), score display, weapon indicator | [game-client-ui](../features/game-client-ui.md) | Phaser text + graphics objects |
-| T13 | `[ ]` | Implement input handling in GameScene: keyboard (WASD/arrows + mouse aim), encode to bitmask | [core-gameplay](../features/core-gameplay.md) | InputState type from sim |
+| T10 | `[x]` | Implement Phaser 3 BootScene: load all sprites, tilemaps, create animations | [game-client-ui](../features/game-client-ui.md) | Procedural placeholder textures; real art in polish phase |
+| T11 | `[x]` | Implement Phaser 3 GameScene: render players, platforms, projectiles, weapon pickups | [game-client-ui](../features/game-client-ui.md) | GameScene.ts drives local sim at 60Hz |
+| T12 | `[x]` | Implement GameScene HUD: HP bars above players, round timer (30s countdown), score display, weapon indicator | [game-client-ui](../features/game-client-ui.md) | Timer, score, round, HP bar, weapon label, phase overlay |
+| T13 | `[x]` | Implement input handling in GameScene: keyboard (WASD/arrows + mouse aim), encode to bitmask | [core-gameplay](../features/core-gameplay.md) | WASD + mouse aim; arrow keys reserved for Phase 2 |
 | T14 | `[ ]` | Implement Colyseus MatchRoom: room state schema mirroring sim GameState, message handlers | [multiplayer-networking](../features/multiplayer-networking.md) | MatchRoom.ts — see protocol spec |
 | T15 | `[ ]` | Implement server game loop in MatchRoom: run sim at 60Hz, broadcast state to clients | [multiplayer-networking](../features/multiplayer-networking.md) | Server is authoritative source of truth |
 | T16 | `[ ]` | Implement client Colyseus connection: join room, send inputs on change, receive state updates | [multiplayer-networking](../features/multiplayer-networking.md) | NetworkManager.ts |
-| T17 | `[ ]` | Implement client-side prediction: run sim locally ahead of server, reconcile on server state | [multiplayer-networking](../features/multiplayer-networking.md) | PredictionManager.ts — see smoothing spec |
+| T17 | `[ ]` | Implement client-side prediction: run sim locally ahead of server, reconcile on server state, use lastRemoteInput for opponent during prediction, tick-tagged input support | [multiplayer-networking](../features/multiplayer-networking.md) | PredictionManager.ts — see smoothing spec |
 | T18 | `[ ]` | Implement quickplay matchmaking: queue system, pair first-available, create MatchRoom | [multiplayer-networking](../features/multiplayer-networking.md) | matchmaking.ts |
 | T19 | `[ ]` | Implement round system: best-of-3 logic, 30s timer, round transitions, countdown, intermission | [core-gameplay](../features/core-gameplay.md) | Both in sim (step.ts) and MatchRoom |
 | T20 | `[ ]` | Implement arena shrink: walls close at 20s (tick 1200), force engagement in sudden death | [core-gameplay](../features/core-gameplay.md) | Arena wall closure in step.ts |
-| T21 | `[ ]` | Implement stomp/aerial slash mechanic: land on enemy head → grapple → victim mashes L/R to escape | [core-gameplay](../features/core-gameplay.md) | See feature spec for damage/escape values |
+| T21 | `[ ]` | Implement stomp/aerial slash mechanic: 1 dmg/2 ticks, 50 HP cap, rider can shoot, victim auto-runs, escape meter (17/press, decay 1/tick, threshold 100), 90-tick cooldown after escape | [core-gameplay](../features/core-gameplay.md) | Stomp values from Chickenz analysis |
 | T22 | `[ ]` | Implement match end flow: winner determination, final score, transition to results | [core-gameplay](../features/core-gameplay.md) | Match ends when one player wins 2 rounds |
 | T23 | `[ ]` | Implement BotAI for solo testing: basic movement, shooting, reaction delay | [multiplayer-networking](../features/multiplayer-networking.md) | BotAI.ts — 10 tick reaction delay |
 | T24 | `[ ]` | Implement lobby UI: player cards, ready state, matchmaking spinner | [game-client-ui](../features/game-client-ui.md) | React page with Colyseus lobby room |
